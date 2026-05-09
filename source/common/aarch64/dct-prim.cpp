@@ -1773,6 +1773,28 @@ void dct8_neon(const int16_t *src, int16_t *dst, intptr_t srcStride)
     partialButterfly8_neon<shift_pass2>(coef, dst);
 }
 
+void dct8_fused_neon(const pixel* fenc, intptr_t fencStride,
+                     const pixel* pred, intptr_t predStride,
+                     int16_t* dst)
+{
+    const int shift_pass1 = 2 + X265_DEPTH - 8;
+    const int shift_pass2 = 9;
+
+    ALIGN_VAR_32(int16_t, coef[8 * 8]);
+    ALIGN_VAR_32(int16_t, block[8 * 8]);
+
+    for (int i = 0; i < 8; i++)
+    {
+        uint8x8_t f = vld1_u8(fenc + i * fencStride);
+        uint8x8_t p = vld1_u8(pred + i * predStride);
+        int16x8_t d = vreinterpretq_s16_u16(vsubl_u8(f, p));
+        vst1q_s16(&block[i * 8], d);
+    }
+
+    partialButterfly8_neon<shift_pass1>(block, coef);
+    partialButterfly8_neon<shift_pass2>(coef, dst);
+}
+
 void dct16_neon(const int16_t *src, int16_t *dst, intptr_t srcStride)
 {
     const int shift_pass1 = 3 + X265_DEPTH - 8;
