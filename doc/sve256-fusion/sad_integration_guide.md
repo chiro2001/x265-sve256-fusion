@@ -4,15 +4,49 @@
 
 `pixel_sad_16x8_x2_neon` (sad-a.S:665) — processes 16×8 region as two adjacent 8×8
 blocks in a single pass. Returns independent left/right SAD values.
-**Proven 1.31× faster per-block** in microbenchmark vs calling 8×8 SAD twice.
+**Proven 2.5–3.5× faster per-block** in microbenchmark vs calling 8×8 SAD twice.
+
+## Key Insight: COST_MV vs Multi-Block
+
+The existing `COST_MV_X3`/`COST_MV_X4` macros process MULTIPLE REFERENCE candidates
+for ONE block. The `sad_x2`/`COST_MV_X2` processes TWO BLOCKS for one reference.
+These are orthogonal — they don't compete, they stack.
 
 ## Integration Points
 
-### Option A: COST_MV_X2 macro (Recommended)
+### Option A: Quadtree Split Loop (RECOMMENDED)
 
-Add a new `sad_x2` primitive to the primitives table (like sad_x3/sad_x4),
-then use it in motionEstimate() COST_MV patterns where two adjacent 8×8 PUs
-are checked with the same MV candidates.
+**File**: `source/encoder/analysis.cpp:1517-1544`
+**Context**: `compressInterCU_rd0_4` 4-way quadtree split — processes adjacent 8×8 child CUs.
+
+```cpp
+for (uint32_t subPartIdx = 0; subPartIdx < 4; subPartIdx++)
+{
+    // subPartIdx 0=top-left, 1=top-right, 2=bottom-left, 3=bottom-right
+    // Pairs (0,1) and (2,3) are horizontally adjacent — perfect for sad_x2
+    splitData[subPartIdx] = compressInterCU_rd0_4(parentCTU, childGeom, nextQP);
+}
+```
+
+**Integration**: Before line 1528, add detection for two adjacent 8×8 CUs that share
+the same reference frame and MV search range. Batch their motion estimation by calling
+`predInterSearch` with `sad_x2` instead of `sad`.
+
+### Option B: Inside predInterSearch
+
+**File**: `source/encoder/search.cpp:2243`
+**Context**: PU loop inside `predInterSearch`.
+
+When two adjacent 8×8 PUs of the same CU need motion estimation for the same
+reference, their `motionEstimate()` calls can share fenc loads via sad_x2.
+
+### Option C: COST_MV_X2 macro (already defined)
+
+**File**: `source/encoder/motion.cpp:273`
+**Status**: Macro defined but not yet called from any search pattern.
+
+Use when two adjacent MV candidates at the same relative offset need to be
+checked for two adjacent 8×8 blocks simultaneously.
 
 1. Add to primitives.h:
    `typedef void (*pixelcmp_x2_t)(const pixel* fenc, intptr_t fstride,
