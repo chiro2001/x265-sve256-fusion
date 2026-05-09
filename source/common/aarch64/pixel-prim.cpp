@@ -783,6 +783,47 @@ static inline int pixel_sa8d_8x8_neon(const uint8_t *pix1, intptr_t stride_pix1,
     return (vaddlvq_u16(vaddq_u16(res[0], res[1])) + 1) >> 1;
 }
 
+static inline int pixel_sa8d_dc_8x8_impl(const pixel* fenc, intptr_t fencStride,
+                                          const pixel* srcPix, int width)
+{
+    int16x8_t diff[8];
+    uint16x8_t res[2];
+
+    uint8x8_t above   = vld1_u8(srcPix + 1);
+    uint8x8_t leftCol = vld1_u8(srcPix + 2 * width + 1);
+    uint16x8_t above_u16 = vmovl_u8(above);
+    uint16x8_t left_u16  = vmovl_u8(leftCol);
+    int dcVal = width + vaddlvq_u16(vaddq_u16(above_u16, left_u16));
+    dcVal = dcVal / (2 * width);
+    uint8_t dcVal_u8 = (uint8_t)dcVal;
+
+    /* Row 0: corner = (above[0]+left[0]+2*dcVal+2)>>2, others = (above[x]+3*dcVal+2)>>2 */
+    {
+        uint8x8_t fenc0 = vld1_u8(fenc);
+        uint16x8_t v_3dc = vdupq_n_u16(3 * (uint16_t)dcVal);
+        uint16x8_t v_2   = vdupq_n_u16(2);
+        uint16x8_t pred0_u16 = vshrq_n_u16(vaddq_u16(vaddq_u16(above_u16, v_3dc), v_2), 2);
+        uint16_t corner = ((uint16_t)srcPix[1] + (uint16_t)srcPix[2 * width + 1]
+                          + 2 * (uint16_t)dcVal + 2) >> 2;
+        pred0_u16 = vsetq_lane_u16(corner, pred0_u16, 0);
+        diff[0] = vreinterpretq_s16_u16(vsubl_u8(fenc0, vmovn_u16(pred0_u16)));
+    }
+
+    /* Rows 1..7: col0=(left[y]+3*dcVal+2)>>2, interior=dcVal */
+    for (int y = 1; y < width; y++)
+    {
+        uint8x8_t fenc_y = vld1_u8(fenc + y * fencStride);
+        uint8x8_t pred_y = vdup_n_u8(dcVal_u8);
+        uint8_t first_col = (uint8_t)(((uint16_t)srcPix[2 * width + 1 + y]
+                                      + 3 * (uint16_t)dcVal + 2) >> 2);
+        pred_y = vset_lane_u8(first_col, pred_y, 0);
+        diff[y] = vreinterpretq_s16_u16(vsubl_u8(fenc_y, pred_y));
+    }
+
+    hadamard_8x8(diff, res);
+    return (vaddlvq_u16(vaddq_u16(res[0], res[1])) + 1) >> 1;
+}
+
 static inline int pixel_sa8d_16x16_neon(const uint8_t *pix1, intptr_t stride_pix1,
                                         const uint8_t *pix2, intptr_t stride_pix2)
 {
