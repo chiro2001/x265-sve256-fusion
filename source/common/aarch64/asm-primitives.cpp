@@ -31,6 +31,7 @@
 
 extern "C" {
 #include "fun-decls.h"
+extern void x265_pixel_sad_16x8_x2_neon_wrap(const pixel*, const pixel*, const pixel*, intptr_t, int32_t*);
 }
 
 #define ALL_LUMA_TU_TYPED(prim, fncdef, fname, cpu) \
@@ -420,6 +421,9 @@ void setupNeonPrimitives(EncoderPrimitives &p)
     ALL_LUMA_PU(sad, pixel_sad, neon);
     ALL_LUMA_PU(sad_x3, sad_x3, neon);
     ALL_LUMA_PU(sad_x4, sad_x4, neon);
+
+    // sad_x2 wrapper: matches pixelcmp_x2_t signature by providing FENC_STRIDE
+    p.pu[LUMA_16x8].sad_x2 = PFX(pixel_sad_16x8_x2_neon_wrap);
 
     // sse_pp
     p.cu[BLOCK_4x4].sse_pp   = PFX(pixel_sse_pp_4x4_neon);

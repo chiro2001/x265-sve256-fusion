@@ -685,6 +685,20 @@ function PFX(pixel_sad_16x8_x2_neon)
     ret
 endfunc
 
+.text
+
+// Wrapper: pixelcmp_x2_t signature → pixel_sad_16x8_x2_neon args
+// pixelcmp_x2: x0=fenc, x1=fref0, x2=fref1, x3=refStride, x4=results
+// target:      x0=fenc, x1=FENC_STRIDE, x2=fref0, x3=fref1, x4=refStride, x5=results
+function PFX(pixel_sad_16x8_x2_neon_wrap)
+    mov         x5, x4
+    mov         x4, x3
+    mov         x3, x2
+    mov         x2, x1
+    mov         x1, #FENC_STRIDE
+    b           PFX(pixel_sad_16x8_x2_neon)
+endfunc
+
 #else // HIGH_BIT_DEPTH
 
 // int sad(const int16_t* pix1, intptr_t stride_pix1, const int16_t* pix2, intptr_t stride_pix2)

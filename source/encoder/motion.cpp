@@ -173,6 +173,7 @@ void MotionEstimate::setSourcePU(pixel *fencY, intptr_t stride, intptr_t offset,
     satd = primitives.pu[partEnum].satd;
     sad_x3 = primitives.pu[partEnum].sad_x3;
     sad_x4 = primitives.pu[partEnum].sad_x4;
+    sad_x2 = primitives.pu[partEnum].sad_x2;
 
 
     blockwidth = pwidth;
@@ -200,6 +201,7 @@ void MotionEstimate::setSourcePU(pixel *fencY, intptr_t stride, intptr_t offset,
     satd = primitives.pu[partEnum].satd;
     sad_x3 = primitives.pu[partEnum].sad_x3;
     sad_x4 = primitives.pu[partEnum].sad_x4;
+    sad_x2 = primitives.pu[partEnum].sad_x2;
 
 
     blockwidth = pwidth;
@@ -267,6 +269,18 @@ void MotionEstimate::setSourcePU(const Yuv& srcFencYuv, int _ctuAddr, int cuPart
         cost += mvcost(MV(mx, my) << 2); \
         COPY2_IF_LT(bcost, cost, bmv, MV(mx, my)); \
     } while (0)
+
+#define COST_MV_X2(m0x, m0y, m1x, m1y, costs) \
+    { \
+        sad_x2(fenc, \
+               fref + (m0x) + (m0y) * stride, \
+               fref + (m1x) + (m1y) * stride, \
+               stride, costs); \
+        (costs)[0] += mvcost((bmv + MV(m0x, m0y)) << 2); \
+        (costs)[1] += mvcost((bmv + MV(m1x, m1y)) << 2); \
+        COPY2_IF_LT(bcost, costs[0], bmv, MV(m0x, m0y)); \
+        COPY2_IF_LT(bcost, costs[1], bmv, MV(m1x, m1y)); \
+    }
 
 #define COST_MV_X3_DIR(m0x, m0y, m1x, m1y, m2x, m2y, costs) \
     { \
