@@ -423,7 +423,7 @@ void setupNeonPrimitives(EncoderPrimitives &p)
 
     // sse_pp
     p.cu[BLOCK_4x4].sse_pp   = PFX(pixel_sse_pp_4x4_neon);
-    p.cu[BLOCK_8x8].sse_pp   = PFX(pixel_sse_pp_8x8_neon);
+    // p.cu[BLOCK_8x8].sse_pp = PFX(pixel_sse_pp_8x8_neon); // replaced by fused pixel_sse_residual_8x8_neon
     p.cu[BLOCK_16x16].sse_pp = PFX(pixel_sse_pp_16x16_neon);
     p.cu[BLOCK_32x32].sse_pp = PFX(pixel_sse_pp_32x32_neon);
     p.cu[BLOCK_64x64].sse_pp = PFX(pixel_sse_pp_64x64_neon);

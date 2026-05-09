@@ -1824,6 +1824,31 @@ void getResidual_neon(const pixel *fenc, const pixel *pred, int16_t *residual, i
     }
 }
 
+#if !HIGH_BIT_DEPTH
+/* Fused calcresidual→sse_ss for 8x8: computes pixel-wise SSE sum directly
+ * from fenc/pred without writing intermediate residual to memory. */
+static uint32_t pixel_sse_residual_8x8_neon(const pixel* fenc, intptr_t fencStride,
+                                             const pixel* pred, intptr_t predStride)
+{
+    uint32x4_t sum = vdupq_n_u32(0);
+
+    for (int y = 0; y < 8; y += 2)
+    {
+        uint8x16_t f16 = vcombine_u8(vld1_u8(fenc), vld1_u8(fenc + fencStride));
+        uint8x16_t p16 = vcombine_u8(vld1_u8(pred), vld1_u8(pred + predStride));
+        uint8x16_t diff = vabdq_u8(f16, p16);
+
+        sum = vpadalq_u16(sum, vmull_u8(vget_low_u8(diff), vget_low_u8(diff)));
+        sum = vpadalq_u16(sum, vmull_high_u8(diff, diff));
+
+        fenc += fencStride * 2;
+        pred += predStride * 2;
+    }
+
+    return vaddvq_u32(sum);
+}
+#endif // !HIGH_BIT_DEPTH
+
 #if HIGH_BIT_DEPTH
 static inline int calc_energy_8x8(const uint16_t *source, intptr_t sstride)
 {
@@ -2518,6 +2543,13 @@ void setupPixelPrimitives_neon(EncoderPrimitives &p)
     p.weight_pp = weight_pp_neon;
 
     p.planecopy_cp = planecopy_cp_neon;
+
+#if !HIGH_BIT_DEPTH
+    // Override sse_pp for 8x8: fused calcresidual→sse_ss kernel
+    // eliminates intermediate residual buffer (128 bytes) by computing
+    // pixel-wise squared error directly from fenc/pred in registers.
+    p.cu[BLOCK_8x8].sse_pp = pixel_sse_residual_8x8_neon;
+#endif
 }
 
 

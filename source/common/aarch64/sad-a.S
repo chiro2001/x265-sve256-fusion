@@ -656,6 +656,35 @@ const sad12_mask, align=8
 .byte 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 0
 endconst
 
+.text
+
+// Dual 8x8 SAD: processes 16x8 block, returns two independent 8x8 SAD values
+// int pixel_sad_16x8_x2_neon(const pixel* fenc, intptr_t fencStride,
+//                             const pixel* fref0, const pixel* fref1,
+//                             intptr_t refStride, int* results)
+function PFX(pixel_sad_16x8_x2_neon)
+    movi        v16.8h, #0          // left block SAD accumulator
+    movi        v17.8h, #0          // right block SAD accumulator
+    mov         w9, #8              // row counter
+.L_16x8_x2_loop:
+    ld1         {v0.16b}, [x0]      // load 16 fenc pixels
+    add         x0, x0, x1          // fenc += fencStride
+    ld1         {v1.8b}, [x2]       // load 8 fref0 pixels (left ref)
+    ld1         {v2.8b}, [x3]       // load 8 fref1 pixels (right ref)
+    add         x2, x2, x4          // fref0 += refStride
+    add         x3, x3, x4          // fref1 += refStride
+    uabal       v16.8h, v0.8b, v1.8b   // SAD for left 8x8 block
+    ext         v3.16b, v0.16b, v0.16b, #8  // extract high 8 fenc into v3 low
+    uabal       v17.8h, v3.8b, v2.8b   // SAD for right 8x8 block
+    subs        w9, w9, #1
+    bne         .L_16x8_x2_loop
+    uaddlv      s0, v16.8h          // reduce left accumulator to scalar
+    uaddlv      s1, v17.8h          // reduce right accumulator to scalar
+    stp         s0, s1, [x5]        // store results[0] = left, results[1] = right
+    mov         w0, #1              // return 1 (success)
+    ret
+endfunc
+
 #else // HIGH_BIT_DEPTH
 
 // int sad(const int16_t* pix1, intptr_t stride_pix1, const int16_t* pix2, intptr_t stride_pix2)
